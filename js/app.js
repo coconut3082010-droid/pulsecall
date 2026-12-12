@@ -76,6 +76,7 @@
     btnToggleFullscreen: $('btn-toggle-fullscreen'),
     btnToggleMic: $('btn-toggle-mic'),
     btnToggleCam: $('btn-toggle-cam'),
+    btnSwitchCam: $('btn-switch-cam'),
     btnScreenShare: $('btn-screen-share'),
     btnEndCall: $('btn-end-call'),
 
@@ -398,7 +399,7 @@
     els.remoteVideo.srcObject = null;
     els.remoteAudio.srcObject = null;
     els.localVideo.srcObject = null;
-    els.localVideoWrap.classList.remove('screen-mode');
+    els.localVideoWrap.classList.remove('screen-mode', 'back-cam-mode');
   }
 
   function resetCallControlButtons(isVideo) {
@@ -561,11 +562,12 @@
       showCallOverlay(peerId, Boolean(meta && meta.isVideo), 'Đang kết nối...');
     },
 
-    onLocalStreamChanged(stream, isScreen) {
+    onLocalStreamChanged(stream, isScreen, isBackCamera = false) {
       els.localVideo.srcObject = stream;
       const hasVideo = stream && stream.getVideoTracks().length > 0;
       els.localVideoWrap.classList.toggle('hidden', !hasVideo);
       els.localVideoWrap.classList.toggle('screen-mode', Boolean(isScreen));
+      els.localVideoWrap.classList.toggle('back-cam-mode', Boolean(isBackCamera) && !isScreen);
       els.btnScreenShare.classList.toggle('active-accent', Boolean(isScreen));
       if (hasVideo) {
         els.localVideo.play().catch(() => {});
@@ -865,6 +867,13 @@
     els.btnToggleCam.classList.toggle('active-off', camOff);
     els.btnToggleCam.querySelector('.icon-on').classList.toggle('hidden', camOff);
     els.btnToggleCam.querySelector('.icon-off').classList.toggle('hidden', !camOff);
+  });
+
+  els.btnSwitchCam.addEventListener('click', async () => {
+    const res = await window.P2PEngine.switchCamera();
+    if (res) {
+      showToast(res.isBackCamera ? 'Đã chuyển sang camera sau' : 'Đã chuyển sang camera trước', 'info');
+    }
   });
 
   els.btnScreenShare.addEventListener('click', async () => {

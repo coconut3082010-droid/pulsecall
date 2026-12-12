@@ -25,7 +25,11 @@ window.P2PEngine = (() => {
   let pendingIncomingCall = null;
   let localStream = null;
   let screenStream = null;
+  let mixAudioCtx = null;
+  let mixedAudioTrack = null;
   let isScreenSharing = false;
+  let currentFacingMode = 'user'; // 'user' (trước) | 'environment' (sau)
+  let currentVideoDeviceId = null;
   let currentCallMeta = null; // { peerId, isVideo }
   let fallbackCanvasTimer = null;
 
@@ -573,12 +577,26 @@ window.P2PEngine = (() => {
       screenStream.getTracks().forEach((t) => t.stop());
       screenStream = null;
     }
+    stopAudioMix();
     if (localStream) {
       localStream.getTracks().forEach((t) => t.stop());
       localStream = null;
     }
     isScreenSharing = false;
+    currentFacingMode = 'user';
+    currentVideoDeviceId = null;
     currentCallMeta = null;
+  }
+
+  function stopAudioMix() {
+    if (mixedAudioTrack) {
+      try { mixedAudioTrack.stop(); } catch {}
+      mixedAudioTrack = null;
+    }
+    if (mixAudioCtx) {
+      try { mixAudioCtx.close(); } catch {}
+      mixAudioCtx = null;
+    }
   }
 
   function toggleMute() {
@@ -599,6 +617,113 @@ window.P2PEngine = (() => {
     return !nextEnabled;
   }
 
+  async function switchCamera() {
+    if (!localStream || !activeCall || !activeCall.peerConnection) {
+      handlers.onError('Chỉ có thể đổi camera khi đang trong cuộc gọi.');
+      return null;
+    }
+    if (isScreenSharing) {
+      handlers.onError('Hãy tắt chia sẻ màn hình trước khi đổi camera.');
+      return null;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      handlers.onError('Trình duyệt không hỗ trợ đổi camera.');
+      return null;
+    }
+
+    const oldVideoTracks = localStream.getVideoTracks();
+    const wasEnabled = oldVideoTracks.length > 0 ? oldVideoTracks[0].enabled : true;
+    const prevDeviceId = oldVideoTracks[0]?.getSettings?.().deviceId || currentVideoDeviceId;
+    const nextFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+
+    // Dừng track camera cũ trước (bắt buộc trên nhiều máy Android để giải phóng phần cứng camera)
+    stopFallbackCanvas();
+    oldVideoTracks.forEach((t) => t.stop());
+
+    let newStream = null;
+    let usedFacingMode = nextFacingMode;
+
+    // 1. Ưu tiên đổi facingMode chính xác (điện thoại: trước <-> sau)
+    try {
+      newStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: { exact: nextFacingMode },
+          width: { ideal: 1280 },
+          height: { ideal: 720 },
+        },
+        audio: false,
+      });
+    } catch {
+      // 2. Fallback: duyệt danh sách camera (máy tính có 2 webcam hoặc thiết bị không hỗ trợ exact facingMode)
+      try {
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        const videoInputs = devices.filter((d) => d.kind === 'videoinput');
+        if (videoInputs.length >= 2) {
+          const currentIdx = videoInputs.findIndex((d) => d.deviceId === prevDeviceId);
+          const nextDevice = videoInputs[(currentIdx + 1) % videoInputs.length];
+          newStream = await navigator.mediaDevices.getUserMedia({
+            video: {
+              deviceId: { exact: nextDevice.deviceId },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
+            },
+            audio: false,
+          });
+          usedFacingMode = nextDevice.label?.toLowerCase().includes('back') ||
+                           nextDevice.label?.toLowerCase().includes('rear') ||
+                           nextDevice.label?.toLowerCase().includes('environment')
+            ? 'environment'
+            : nextFacingMode;
+        } else {
+          // Chỉ có 1 camera -> mở lại camera cũ và báo cho người dùng
+          newStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: currentFacingMode, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+          handlers.onError('Thiết bị chỉ có 1 camera.');
+          usedFacingMode = currentFacingMode;
+        }
+      } catch {
+        // Không tìm thấy webcam nào -> tạo lại fallback video
+        const fallbackTrack = createFallbackVideoTrack();
+        if (fallbackTrack) {
+          newStream = new MediaStream([fallbackTrack]);
+        }
+        handlers.onError('Không thể chuyển đổi camera trên thiết bị này.');
+        usedFacingMode = currentFacingMode;
+      }
+    }
+
+    if (!newStream || newStream.getVideoTracks().length === 0) {
+      return null;
+    }
+
+    const newVideoTrack = newStream.getVideoTracks()[0];
+    newVideoTrack.enabled = wasEnabled;
+    currentFacingMode = usedFacingMode;
+    currentVideoDeviceId = newVideoTrack.getSettings?.().deviceId || null;
+
+    // Cập nhật track trong localStream
+    oldVideoTracks.forEach((t) => localStream.removeTrack(t));
+    localStream.addTrack(newVideoTrack);
+
+    // Đẩy track camera mới lên kết nối WebRTC cho bên kia
+    const senders = activeCall.peerConnection.getSenders();
+    const videoSender = senders.find((s) => s.track && s.track.kind === 'video') ||
+                        senders.find((s) => !s.track && s.dtmf === null);
+    if (videoSender) {
+      await videoSender.replaceTrack(newVideoTrack);
+    } else {
+      activeCall.peerConnection.addTrack(newVideoTrack, localStream);
+    }
+
+    handlers.onLocalStreamChanged(localStream, false, currentFacingMode === 'environment');
+    return {
+      facingMode: currentFacingMode,
+      isBackCamera: currentFacingMode === 'environment',
+    };
+  }
+
   async function toggleScreenShare() {
     if (!activeCall || !activeCall.peerConnection) {
       handlers.onError('Chỉ có thể chia sẻ màn hình khi đang trong cuộc gọi.');
@@ -616,26 +741,72 @@ window.P2PEngine = (() => {
     }
 
     try {
+      // Yêu cầu cả video + audio hệ thống / audio tab (để bên kia nghe được tiếng máy tính)
       screenStream = await navigator.mediaDevices.getDisplayMedia({
-        video: true,
-        audio: false,
+        video: { cursor: 'always' },
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+        },
+        systemAudio: 'include',
       });
-      const screenTrack = screenStream.getVideoTracks()[0];
-      const senders = activeCall.peerConnection.getSenders();
-      const videoSender = senders.find((s) => s.track && s.track.kind === 'video');
 
-      if (videoSender) {
-        await videoSender.replaceTrack(screenTrack);
+      const screenVideoTrack = screenStream.getVideoTracks()[0];
+      const screenAudioTracks = screenStream.getAudioTracks();
+      const senders = activeCall.peerConnection.getSenders();
+
+      // 1. Thay video track bằng màn hình
+      const videoSender = senders.find((s) => s.track && s.track.kind === 'video');
+      if (videoSender && screenVideoTrack) {
+        await videoSender.replaceTrack(screenVideoTrack);
+      } else if (screenVideoTrack) {
+        activeCall.peerConnection.addTrack(screenVideoTrack, screenStream);
+      }
+
+      // 2. Xử lý âm thanh chia sẻ màn hình: trộn tiếng màn hình + tiếng micro (nếu có)
+      if (screenAudioTracks.length > 0) {
+        stopAudioMix();
+        const micAudioTracks = localStream ? localStream.getAudioTracks() : [];
+        let outgoingAudioTrack = screenAudioTracks[0];
+
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx && micAudioTracks.length > 0) {
+            mixAudioCtx = new AudioCtx();
+            const dest = mixAudioCtx.createMediaStreamDestination();
+
+            const screenSource = mixAudioCtx.createMediaStreamSource(new MediaStream([screenAudioTracks[0]]));
+            screenSource.connect(dest);
+
+            const micSource = mixAudioCtx.createMediaStreamSource(new MediaStream([micAudioTracks[0]]));
+            micSource.connect(dest);
+
+            mixedAudioTrack = dest.stream.getAudioTracks()[0] || screenAudioTracks[0];
+            outgoingAudioTrack = mixedAudioTrack;
+          }
+        } catch {
+          outgoingAudioTrack = screenAudioTracks[0];
+        }
+
+        const audioSender = senders.find((s) => s.track && s.track.kind === 'audio');
+        if (audioSender && outgoingAudioTrack) {
+          await audioSender.replaceTrack(outgoingAudioTrack);
+        } else if (outgoingAudioTrack) {
+          activeCall.peerConnection.addTrack(outgoingAudioTrack, screenStream);
+        }
       } else {
-        activeCall.peerConnection.addTrack(screenTrack, screenStream);
+        handlers.onError('Đang chia sẻ màn hình không có âm thanh — hãy bật "Chia sẻ âm thanh" khi chọn tab/màn hình.');
       }
 
       isScreenSharing = true;
-      screenTrack.onended = () => {
-        if (isScreenSharing) stopScreenShare();
-      };
+      if (screenVideoTrack) {
+        screenVideoTrack.onended = () => {
+          if (isScreenSharing) stopScreenShare();
+        };
+      }
 
-      handlers.onLocalStreamChanged(screenStream, true);
+      handlers.onLocalStreamChanged(screenStream, true, false);
       return true;
     } catch {
       return false;
@@ -650,18 +821,28 @@ window.P2PEngine = (() => {
       screenStream.getTracks().forEach((t) => t.stop());
       screenStream = null;
     }
+    stopAudioMix();
 
     if (activeCall && activeCall.peerConnection && localStream) {
-      const camTrack = localStream.getVideoTracks()[0] || null;
       const senders = activeCall.peerConnection.getSenders();
+
+      // Khôi phục camera gốc
+      const camTrack = localStream.getVideoTracks()[0] || null;
       const videoSender = senders.find((s) => s.track && s.track.kind === 'video');
       if (videoSender && camTrack) {
         videoSender.replaceTrack(camTrack).catch(() => {});
       }
+
+      // Khôi phục micro gốc
+      const micTrack = localStream.getAudioTracks()[0] || null;
+      const audioSender = senders.find((s) => s.track && s.track.kind === 'audio');
+      if (audioSender && micTrack) {
+        audioSender.replaceTrack(micTrack).catch(() => {});
+      }
     }
 
     if (localStream) {
-      handlers.onLocalStreamChanged(localStream, false);
+      handlers.onLocalStreamChanged(localStream, false, currentFacingMode === 'environment');
     }
   }
 
@@ -681,6 +862,7 @@ window.P2PEngine = (() => {
     endCall,
     toggleMute,
     toggleCamera,
+    switchCamera,
     toggleScreenShare,
     getMyId: () => myCode,
     getLocalStream: () => (isScreenSharing ? screenStream : localStream),
