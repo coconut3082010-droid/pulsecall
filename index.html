@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
   <title>PulseCall — Nhắn tin & Gọi điện Serverless P2P</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -240,8 +240,31 @@
 
   <!-- CALL OVERLAY (Active Call & Outgoing Call) -->
   <div id="call-overlay" class="call-overlay hidden">
+    <!-- Top Bar (Dedicated header, never overlaps video) -->
+    <div class="call-top-bar">
+      <div class="call-badge">
+        <span class="live-dot"></span>
+        <span id="call-type-label">Cuộc gọi Video</span>
+        <span id="call-timer" class="call-timer">00:00</span>
+      </div>
+      <div class="call-top-actions">
+        <button id="btn-toggle-pip" class="icon-btn glass" title="Ẩn / Hiện camera nhỏ của bạn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="3" width="20" height="14" rx="2"/><rect x="12" y="9" width="8" height="6" rx="1"/>
+          </svg>
+        </button>
+        <button id="btn-toggle-fullscreen" class="icon-btn glass" title="Toàn màn hình">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
+            <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Dedicated Video Stage (Full unobstructed remote camera) -->
     <div class="call-stage">
-      <video id="remote-video" class="remote-video" autoplay playsinline></video>
+      <video id="remote-video" class="remote-video hidden" autoplay playsinline></video>
       <audio id="remote-audio" autoplay></audio>
 
       <!-- Audio-only / Waiting Avatar Display -->
@@ -252,28 +275,15 @@
         <p id="call-status-text">Đang đổ chuông...</p>
       </div>
 
-      <!-- Top Bar -->
-      <div class="call-top-bar">
-        <div class="call-badge">
-          <span class="live-dot"></span>
-          <span id="call-type-label">Cuộc gọi Video</span>
-          <span id="call-timer" class="call-timer">00:00</span>
-        </div>
-        <button id="btn-toggle-fullscreen" class="icon-btn glass" title="Toàn màn hình">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
-            <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
-          </svg>
-        </button>
-      </div>
-
       <!-- Local Video PiP -->
-      <div id="local-video-wrap" class="local-video-wrap">
+      <div id="local-video-wrap" class="local-video-wrap hidden">
         <video id="local-video" autoplay playsinline muted></video>
         <span class="pip-label">Bạn</span>
       </div>
+    </div>
 
-      <!-- Call Controls -->
+    <!-- Dedicated Bottom Controls Bar (Never overlaps remote video) -->
+    <div class="call-controls-bar">
       <div class="call-controls">
         <button id="btn-toggle-mic" class="call-ctrl-btn" title="Tắt / Bật micro">
           <svg class="icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
