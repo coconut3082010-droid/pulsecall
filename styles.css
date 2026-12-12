@@ -1078,7 +1078,8 @@ body[data-theme="light"] .msg-row.peer .msg-file {
   transform: scaleX(-1);
 }
 
-.local-video-wrap.screen-mode video {
+.local-video-wrap.screen-mode video,
+.local-video-wrap.back-cam-mode video {
   transform: none;
 }
 
