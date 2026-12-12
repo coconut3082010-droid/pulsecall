@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PulseCall — Nhắn tin & Gọi điện Serverless P2P</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <!-- PeerJS CDN cho WebRTC Signaling Serverless -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+</head>
+<body data-theme="dark">
+  <div id="app" class="app-shell">
+    <!-- SIDEBAR -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-header">
+        <div class="brand">
+          <div class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+            </svg>
+          </div>
+          <div>
+            <h1>PulseCall</h1>
+            <span class="badge-p2p">100% Serverless P2P</span>
+          </div>
+        </div>
+        <div class="header-actions">
+          <button id="btn-theme" class="icon-btn" title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/>
+              <line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/>
+              <line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/>
+              <line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
+            </svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+          </button>
+          <button id="btn-profile" class="icon-btn" title="Hồ sơ & Cài đặt" aria-label="Hồ sơ">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 1 0-16 0"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- My ID Card -->
+      <div class="my-id-card">
+        <div class="my-id-top">
+          <div class="my-identity">
+            <div id="my-avatar" class="avatar sm">U</div>
+            <div class="my-identity-text">
+              <span id="my-display-name" class="my-name">Người dùng</span>
+              <span id="network-status" class="status-pill connecting">
+                <span class="dot"></span>
+                <span class="status-text">Đang kết nối...</span>
+              </span>
+            </div>
+          </div>
+          <button id="btn-copy-link" class="btn-chip" title="Sao chép liên kết mời gọi trực tiếp">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+              <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+            </svg>
+            Link mời
+          </button>
+        </div>
+        <div class="my-id-box">
+          <span class="id-label">ID của bạn</span>
+          <div class="id-row">
+            <code id="my-peer-id">Đang khởi tạo...</code>
+            <button id="btn-copy-id" class="icon-btn xs" title="Sao chép ID">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Connect Box -->
+      <div class="connect-box">
+        <form id="connect-form" class="connect-form">
+          <input
+            id="remote-peer-input"
+            type="text"
+            placeholder="Nhập số 2 chữ số (vd: 42) hoặc dán link mời..."
+            autocomplete="off"
+          />
+          <button type="submit" id="btn-connect" class="btn-primary" title="Kết nối ngay">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+          </button>
+        </form>
+      </div>
+
+      <!-- Contacts / Conversations List -->
+      <div class="sidebar-section-title">
+        <span>Cuộc trò chuyện</span>
+        <span id="contacts-count" class="count-badge">0</span>
+      </div>
+      <div id="contacts-list" class="contacts-list">
+        <div class="empty-contacts">
+          <p>Chưa có cuộc trò chuyện nào.</p>
+          <small>Chia sẻ <strong>ID</strong> hoặc <strong>Link mời</strong> của bạn, hoặc nhập ID bạn bè ở trên để bắt đầu.</small>
+        </div>
+      </div>
+    </aside>
+
+    <!-- MAIN CHAT AREA -->
+    <main class="main-area">
+      <!-- Empty Welcome State -->
+      <section id="welcome-view" class="welcome-view">
+        <div class="welcome-card">
+          <div class="welcome-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </div>
+          <h2>Nhắn tin & Gọi điện trực tiếp P2P</h2>
+          <p>
+            Không cần đăng ký, không cần máy chủ trung gian lưu trữ tin nhắn.
+            Mọi tin nhắn, tệp tin, giọng nói và video đều truyền trực tiếp giữa hai trình duyệt qua <strong>WebRTC</strong>.
+          </p>
+          <div class="welcome-steps">
+            <div class="step-item">
+              <span class="step-num">1</span>
+              <div>
+                <strong>Sao chép ID hoặc Link mời</strong>
+                <span>Gửi cho bạn bè hoặc mở thêm một tab trình duyệt khác để thử ngay.</span>
+              </div>
+            </div>
+            <div class="step-item">
+              <span class="step-num">2</span>
+              <div>
+                <strong>Kết nối 1 chạm</strong>
+                <span>Nhập ID vào ô bên trái hoặc mở trực tiếp đường dẫn mời.</span>
+              </div>
+            </div>
+            <div class="step-item">
+              <span class="step-num">3</span>
+              <div>
+                <strong>Nhắn tin, gửi file & gọi Video</strong>
+                <span>Hỗ trợ gọi thoại, gọi video HD và chia sẻ màn hình tức thì.</span>
+              </div>
+            </div>
+          </div>
+          <div class="welcome-actions">
+            <button id="btn-welcome-copy" class="btn-primary lg">Sao chép Link mời</button>
+            <button id="btn-open-new-tab" class="btn-secondary lg">Mở tab thứ 2 để test ngay</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Active Chat View -->
+      <section id="chat-view" class="chat-view hidden">
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <button id="btn-mobile-back" class="icon-btn mobile-only" aria-label="Quay lại danh sách">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="15 18 9 12 15 6"/>
+              </svg>
+            </button>
+            <div id="chat-avatar" class="avatar">A</div>
+            <div class="chat-peer-info">
+              <h2 id="chat-peer-name">Bạn bè</h2>
+              <div class="chat-peer-meta">
+                <span id="chat-peer-status" class="peer-status offline">Chưa kết nối</span>
+                <span id="chat-typing" class="typing-indicator hidden">đang nhập...</span>
+              </div>
+            </div>
+          </div>
+          <div class="chat-header-actions">
+            <button id="btn-reconnect-peer" class="icon-btn hidden" title="Kết nối lại">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+              </svg>
+            </button>
+            <button id="btn-voice-call" class="icon-btn call-action" title="Gọi thoại">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+              </svg>
+            </button>
+            <button id="btn-video-call" class="icon-btn call-action primary" title="Gọi video">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+              </svg>
+            </button>
+            <button id="btn-clear-chat" class="icon-btn" title="Xóa lịch sử trò chuyện">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+                <path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/>
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- Messages Feed -->
+        <div id="messages-container" class="messages-container">
+          <!-- Messages rendered dynamically -->
+        </div>
+
+        <!-- Chat Input Area -->
+        <footer class="chat-composer-wrap">
+          <div id="emoji-picker" class="emoji-picker hidden">
+            <div class="emoji-grid" id="emoji-grid"></div>
+          </div>
+          <form id="message-form" class="chat-composer">
+            <input type="file" id="file-input" class="hidden" />
+            <button type="button" id="btn-attach" class="icon-btn" title="Gửi ảnh hoặc tệp (tối đa 10MB)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/>
+              </svg>
+            </button>
+            <button type="button" id="btn-emoji" class="icon-btn" title="Biểu tượng cảm xúc">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <circle cx="12" cy="12" r="10"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+                <line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/>
+              </svg>
+            </button>
+            <textarea
+              id="message-input"
+              rows="1"
+              placeholder="Nhập tin nhắn... (Enter để gửi, Shift+Enter xuống dòng)"
+            ></textarea>
+            <button type="submit" id="btn-send" class="btn-send" title="Gửi tin nhắn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                <line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/>
+              </svg>
+            </button>
+          </form>
+        </footer>
+      </section>
+    </main>
+  </div>
+
+  <!-- CALL OVERLAY (Active Call & Outgoing Call) -->
+  <div id="call-overlay" class="call-overlay hidden">
+    <div class="call-stage">
+      <video id="remote-video" class="remote-video" autoplay playsinline></video>
+      <audio id="remote-audio" autoplay></audio>
+
+      <!-- Audio-only / Waiting Avatar Display -->
+      <div id="call-avatar-stage" class="call-avatar-stage">
+        <div class="pulse-ring"></div>
+        <div id="call-peer-avatar" class="avatar xl">A</div>
+        <h2 id="call-peer-name">Bạn bè</h2>
+        <p id="call-status-text">Đang đổ chuông...</p>
+      </div>
+
+      <!-- Top Bar -->
+      <div class="call-top-bar">
+        <div class="call-badge">
+          <span class="live-dot"></span>
+          <span id="call-type-label">Cuộc gọi Video</span>
+          <span id="call-timer" class="call-timer">00:00</span>
+        </div>
+        <button id="btn-toggle-fullscreen" class="icon-btn glass" title="Toàn màn hình">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/>
+            <line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Local Video PiP -->
+      <div id="local-video-wrap" class="local-video-wrap">
+        <video id="local-video" autoplay playsinline muted></video>
+        <span class="pip-label">Bạn</span>
+      </div>
+
+      <!-- Call Controls -->
+      <div class="call-controls">
+        <button id="btn-toggle-mic" class="call-ctrl-btn" title="Tắt / Bật micro">
+          <svg class="icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+          <svg class="icon-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/>
+            <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/>
+          </svg>
+        </button>
+
+        <button id="btn-toggle-cam" class="call-ctrl-btn" title="Tắt / Bật camera">
+          <svg class="icon-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/>
+          </svg>
+          <svg class="icon-off hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M16 16v1a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h2m5.66 0H14a2 2 0 0 1 2 2v3.34l1 1L23 7v10"/>
+            <line x1="1" y1="1" x2="23" y2="23"/>
+          </svg>
+        </button>
+
+        <button id="btn-screen-share" class="call-ctrl-btn" title="Chia sẻ màn hình">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>
+          </svg>
+        </button>
+
+        <button id="btn-end-call" class="call-ctrl-btn danger" title="Kết thúc cuộc gọi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M10.68 13.31a16 16 0 0 0 3.41 2.6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7 2 2 0 0 1 1.72 2v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.42 19.42 0 0 1-3.33-2.67m-2.67-3.34a19.79 19.79 0 0 1-3.07-8.63A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91"/>
+            <line x1="23" y1="1" x2="1" y2="23"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INCOMING CALL MODAL -->
+  <div id="incoming-call-modal" class="modal-backdrop hidden">
+    <div class="incoming-call-card">
+      <div class="pulse-ring small"></div>
+      <div id="incoming-avatar" class="avatar lg">A</div>
+      <h3 id="incoming-caller-name">Ai đó</h3>
+      <p id="incoming-call-type">Cuộc gọi video đến...</p>
+      <div class="incoming-actions">
+        <button id="btn-reject-call" class="call-ctrl-btn danger" title="Từ chối">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+        <button id="btn-accept-audio" class="call-ctrl-btn secondary" title="Nghe chỉ bằng âm thanh">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+          </svg>
+        </button>
+        <button id="btn-accept-call" class="call-ctrl-btn success" title="Chấp nhận cuộc gọi">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <polyline points="20 6 9 17 4 12"/>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROFILE / SETTINGS MODAL -->
+  <div id="profile-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Hồ sơ & Cài đặt</h3>
+        <button id="btn-close-profile" class="icon-btn xs" aria-label="Đóng">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+          </svg>
+        </button>
+      </div>
+      <form id="profile-form" class="modal-body">
+        <div class="form-group">
+          <label for="profile-name-input">Tên hiển thị của bạn</label>
+          <input id="profile-name-input" type="text" maxlength="32" required placeholder="Nhập tên của bạn..." />
+        </div>
+        <div class="form-group">
+          <label>Màu ảnh đại diện</label>
+          <div id="color-picker" class="color-picker"></div>
+        </div>
+        <div class="form-group">
+          <label for="custom-peer-id-input">Mã số tùy chỉnh (2 chữ số, để trống để tự sinh)</label>
+          <input id="custom-peer-id-input" type="text" maxlength="2" inputmode="numeric" placeholder="vd: 42 (từ 00 đến 99)" />
+          <small class="form-hint">Thay đổi mã số sẽ khởi động lại kết nối P2P của bạn.</small>
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="btn-cancel-profile" class="btn-secondary">Hủy</button>
+          <button type="submit" class="btn-primary">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- IMAGE LIGHTBOX -->
+  <div id="lightbox" class="modal-backdrop hidden">
+    <div class="lightbox-inner">
+      <button id="btn-close-lightbox" class="icon-btn glass lightbox-close" aria-label="Đóng ảnh">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+      <img id="lightbox-img" src="" alt="Xem ảnh" />
+    </div>
+  </div>
+
+  <!-- TOAST CONTAINER -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <script src="js/sound.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/p2p.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
