@@ -72,6 +72,7 @@
     callTimer: $('call-timer'),
     localVideoWrap: $('local-video-wrap'),
     localVideo: $('local-video'),
+    btnTogglePip: $('btn-toggle-pip'),
     btnToggleFullscreen: $('btn-toggle-fullscreen'),
     btnToggleMic: $('btn-toggle-mic'),
     btnToggleCam: $('btn-toggle-cam'),
@@ -576,21 +577,40 @@
       els.callStatusText.textContent = 'Đang trò chuyện';
       if (!callStartTime) startCallTimer();
 
-      const hasRemoteVideo = remoteStream && remoteStream.getVideoTracks().length > 0;
-      if (hasRemoteVideo) {
-        els.remoteAudio.srcObject = null;
-        els.remoteVideo.srcObject = remoteStream;
-        els.remoteVideo.muted = false;
-        els.remoteVideo.classList.remove('hidden');
-        els.callAvatarStage.classList.add('hidden');
-        els.remoteVideo.play().catch(() => {});
-      } else {
-        els.remoteVideo.srcObject = null;
-        els.remoteAudio.srcObject = remoteStream;
-        els.remoteVideo.classList.add('hidden');
-        els.callAvatarStage.classList.remove('hidden');
-        els.remoteAudio.play().catch(() => {});
+      const applyRemoteMedia = () => {
+        const videoTracks = remoteStream ? remoteStream.getVideoTracks() : [];
+        const hasRemoteVideo = videoTracks.length > 0;
+        if (hasRemoteVideo) {
+          els.remoteAudio.srcObject = null;
+          if (els.remoteVideo.srcObject !== remoteStream) {
+            els.remoteVideo.srcObject = remoteStream;
+          }
+          els.remoteVideo.muted = false;
+          els.remoteVideo.classList.remove('hidden');
+          els.callAvatarStage.classList.add('hidden');
+          els.remoteVideo.play().catch(() => {});
+        } else {
+          els.remoteVideo.srcObject = null;
+          if (els.remoteAudio.srcObject !== remoteStream) {
+            els.remoteAudio.srcObject = remoteStream;
+          }
+          els.remoteVideo.classList.add('hidden');
+          els.callAvatarStage.classList.remove('hidden');
+          els.remoteAudio.play().catch(() => {});
+        }
+      };
+
+      applyRemoteMedia();
+      if (remoteStream) {
+        remoteStream.onaddtrack = () => applyRemoteMedia();
       }
+      els.remoteVideo.onloadedmetadata = () => {
+        if (els.remoteVideo.videoWidth > 0) {
+          els.remoteVideo.classList.remove('hidden');
+          els.callAvatarStage.classList.add('hidden');
+          els.remoteVideo.play().catch(() => {});
+        }
+      };
     },
 
     onCallEnded(peerId, reason) {
@@ -858,6 +878,12 @@
     if (peerId && contacts[peerId]) {
       addSystemMessage(peerId, '📞 Bạn đã kết thúc cuộc gọi');
     }
+  });
+
+  els.btnTogglePip.addEventListener('click', () => {
+    const localStream = window.P2PEngine.getLocalStream();
+    if (!localStream || localStream.getVideoTracks().length === 0) return;
+    els.localVideoWrap.classList.toggle('hidden');
   });
 
   els.btnToggleFullscreen.addEventListener('click', () => {
